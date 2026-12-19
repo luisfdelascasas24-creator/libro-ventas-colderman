@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Libro de ventas · Colderman</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1b2430;--mut:#667386;--line:#e2e7ee;--pri:#0b57d0;--ok:#11785a;--warn:#a85a00;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#14233b;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+#estado{margin-left:auto;font-size:12px;opacity:.8}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{flex:1;padding:12px 8px;border:0;background:none;font:inherit;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--pri);border-color:var(--pri)}
+main{max-width:980px;margin:0 auto;padding:14px}
+.panel{display:none}.panel.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+label.chk{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+input,select{font:inherit;padding:8px 9px;border:1px solid #c9d1dc;border-radius:7px;background:#fff;min-width:0}
+input[type=number]{width:110px}
+button.b{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer}
+button.b.sec{background:#fff;color:var(--pri)}
+button.b.red{background:#fff;color:var(--bad);border-color:#e6b8b5}
+button.b:disabled{opacity:.5;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.stat small{display:block;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+.stat b{font-size:16px}
+details.doc{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+details.doc>summary{list-style:none;cursor:pointer;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+details.doc>summary::-webkit-details-marker{display:none}
+.cli{font-weight:650}.sub{color:var(--mut);font-size:13px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;margin-left:6px;vertical-align:1px}
+.tag.ok{background:#dff3ea;color:var(--ok)}.tag.warn{background:#fdebd0;color:var(--warn)}.tag.nc{background:#f9dcda;color:var(--bad)}
+.body{padding:4px 12px 12px;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:600}
+td.num,th.num{text-align:right}
+td input,td select{padding:4px 6px;font-size:13px}
+td input.cost{width:100px;text-align:right}
+.scroll{overflow-x:auto}
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:10px 0}
+.tot div{background:#f4f6f8;border-radius:8px;padding:6px 9px;font-size:13px}
+.tot small{display:block;color:var(--mut);font-size:11px}
+.msg{padding:10px 12px;border-radius:8px;margin-bottom:10px;font-size:14px}
+.msg.err{background:#fbe3e1;color:var(--bad)}.msg.info{background:#e5eefc;color:#18408a}
+h3{margin:14px 0 6px;font-size:15px}
+.small{font-size:12px;color:var(--mut)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+@media(max-width:560px){input[type=number]{width:92px}}
+</style>
+</head>
+<body>
+<header><h1>Libro de ventas · Colderman</h1><span id="estado"></span></header>
+<nav id="tabs">
+  <button data-t="cuadrar" class="on">Por cuadrar</button>
+  <button data-t="libro">Libro</button>
+  <button data-t="ajustes">Ajustes</button>
+</nav>
+<main>
+
+<section id="p-cuadrar" class="panel on">
+  <div class="card">
+    <div class="row">
+      <label>Desde<input type="date" id="desde"></label>
+      <label>Hasta<input type="date" id="hasta"></label>
+      <label class="chk"><input type="checkbox" id="t-FACTURA" checked>Facturas</label>
+      <label class="chk"><input type="checkbox" id="t-NC" checked>Notas de crédito</label>
+      <label class="chk"><input type="checkbox" id="t-BOLETA">Boletas</label>
+      <button class="b" id="btnCargar">Cargar desde Bsale</button>
+    </div>
+  </div>
+  <div id="aviso"></div>
+  <div id="resumenCuadrar" class="row" style="margin-bottom:10px"></div>
+  <div id="listaDocs"></div>
+</section>
+
+<section id="p-libro" class="panel">
+  <div class="card row">
+    <label>Mes<input type="month" id="mes"></label>
+    <button class="b" id="btnExcel">Descargar Excel del mes</button>
+  </div>
+  <div class="stats" id="statsLibro"></div>
+  <div id="listaLibro"></div>
+</section>
+
+<section id="p-ajustes" class="panel">
+  <div class="card">
+    <h3 style="margin-top:0">Conexión</h3>
+    <div class="row">
+      <label style="flex:2;min-width:240px">URL de la aplicación web (Apps Script)<input id="cUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <label>PIN<input id="cPin" type="password" autocomplete="off"></label>
+      <button class="b sec" id="btnProbar">Guardar y probar</button>
+    </div>
+    <div id="probarMsg" class="small" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Reglas de reparto (por tipo de producto)</h3>
+    <p class="small">ESTANDAR = importación. NAC = compra nacional. Los porcentajes se aplican sobre la utilidad (neto − costo). La ganancia es lo que queda después de reinversión y caja chica, y se reparte entre los tres socios.</p>
+    <div class="grid2" id="cfgForm"></div>
+    <div class="row" style="margin-top:10px"><button class="b" id="btnCfg">Guardar reglas</button><span class="small" id="cfgMsg"></span></div>
+    <p class="small">Los cambios de reglas aplican a lo que agregues al libro desde ahora. Lo que ya está en el libro no cambia.</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Tipo por producto</h3>
+    <p class="small">Cada código recuerda si es NAC o ESTANDAR. Se cambia desde la lista de “Por cuadrar”.</p>
+    <div id="listaTipos" class="small"></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const CLP=new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
+const money=n=>CLP.format(Math.round(n||0));
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ===== Reglas de cálculo ===== */
+// <calc>
+function calcLinea(neto,costo,tipo,cfg){
+  const c=cfg[tipo]||cfg.ESTANDAR;
+  const u=neto-costo;
+  const reinvU=u*c.reinvPct/100;
+  const caja=u*c.cajaPct/100;
+  const reinv=(c.incluirCosto?costo:0)+reinvU;
+  const ganancia=u-reinvU-caja;
+  const rp=c.reparto;
+  return {utilidad:r2(u),reinv:r2(reinv),caja:r2(caja),ganancia:r2(ganancia),
+    javi:r2(ganancia*rp.javi/100),eli:r2(ganancia*rp.eli/100),elsita:r2(ganancia*rp.elsita/100)};
+}
+// </calc>
+
+const DEF_CFG={
+  ESTANDAR:{incluirCosto:true, reinvPct:30,cajaPct:5,reparto:{javi:68,eli:27,elsita:5}},
+  NAC:     {incluirCosto:false,reinvPct:0, cajaPct:5,reparto:{javi:68,eli:27,elsita:5}}
+};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const KEY='libroVentasColderman.estado.v1', KEYCONN='libroVentasColderman.conn.v1';
+
+let state=cargarLocal();
+let conn=JSON.parse(localStorage.getItem(KEYCONN)||'{"url":"","pin":""}');
+let docs=[], meta={omitidas:0}, draft={}, abiertos=new Set();
+
+function normalizar(s){
+  s=s||{};
+  s.cfg=Object.assign(clone(DEF_CFG),s.cfg||{});
+  s.tipoPorCodigo=s.tipoPorCodigo||{};
+  s.libro=s.libro||{};
+  s.updatedAt=s.updatedAt||0;
+  return s;
+}
+function cargarLocal(){try{return normalizar(JSON.parse(localStorage.getItem(KEY)))}catch(e){return normalizar({})}}
+
+/* ===== Conexión con Apps Script ===== */
+async function api(action,params,body){
+  if(!conn.url) throw new Error('Falta la URL en Ajustes');
+  if(body){
+    const r=await fetch(conn.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(Object.assign({action,pin:conn.pin},params||{},body))});
+    return r.json();
+  }
+  const q=new URLSearchParams(Object.assign({action,pin:conn.pin},params||{}));
+  const r=await fetch(conn.url+'?'+q.toString());
+  return r.json();
+}
+function setEstado(t){$('#estado').textContent=t||''}
+let tmr;
+function persist(){
+  state.updatedAt=Date.now();
+  localStorage.setItem(KEY,JSON.stringify(state));
+  setEstado('Guardando…');
+  clearTimeout(tmr);tmr=setTimeout(subir,700);
+}
+async function subir(){
+  if(!conn.url){setEstado('Guardado solo en este equipo');return}
+  try{const r=await api('guardar',{},{estado:state});setEstado(r.ok?'Guardado ✓':'Error al guardar: '+r.error)}
+  catch(e){setEstado('Sin conexión: guardado solo en este equipo')}
+}
+async function bajar(){
+  if(!conn.url) return;
+  try{
+    const r=await api('cargar');
+    if(r.ok&&r.data&&r.data.updatedAt){
+      if(r.data.updatedAt>state.updatedAt){state=normalizar(r.data);localStorage.setItem(KEY,JSON.stringify(state))}
+      else if(r.data.updatedAt<state.updatedAt) subir();
+    } else if(Object.keys(state.libro).length) subir();
+  }catch(e){setEstado('Sin conexión')}
+}
+
+/* ===== Cálculos por documento ===== */
+function lineasDe(doc){
+  const d=draft[doc.id]||{};
+  return doc.lineas.map((l,i)=>{
+    const tipo=state.tipoPorCodigo[l.codigo]||'ESTANDAR';
+    const ov=d.costos&&d.costos[i];
+    const costo=(ov!==undefined&&ov!=='')?Number(ov):r2((l.costoUnit||0)*l.cantidad);
+    return Object.assign({},l,{tipo,costo,sinCosto:!(l.costoUnit>0)&&(ov===undefined||ov===''),calc:calcLinea(l.neto,costo,tipo,state.cfg)});
+  });
+}
+function totalesDe(ls,aj){
+  const t={utilidad:0,reinv:0,caja:0,ganancia:0,javi:0,eli:0,elsita:0};
+  ls.forEach(l=>{for(const k in t)t[k]+=l.calc[k]});
+  if(aj){t.javi+=aj.javi||0;t.eli+=aj.eli||0;t.elsita+=aj.elsita||0}
+  for(const k in t)t[k]=r2(t[k]);
+  return t;
+}
+const rotulo={FACTURA:'Factura',NC:'Nota de crédito',BOLETA:'Boleta',NV:'Nota de venta',OTRO:'Documento'};
+
+/* ===== Pestaña: Por cuadrar ===== */
+function renderCuadrar(){
+  const cont=$('#listaDocs');
+  if(!docs.length){cont.innerHTML='';$('#resumenCuadrar').innerHTML='';return}
+  const pend=docs.filter(d=>!state.libro[d.id]);
+  $('#resumenCuadrar').innerHTML=
+    `<span class="small">${docs.length} documento(s) · ${docs.length-pend.length} ya en el libro · ${pend.length} pendiente(s)`+
+    (meta.omitidas?` · ${meta.omitidas} anulado(s) omitido(s)`:'')+`</span>`+
+    (pend.length?`<button class="b" id="btnTodas" style="margin-left:auto">Agregar las ${pend.length} pendientes al libro</button>`:'');
+  cont.innerHTML=docs.map(cardDoc).join('');
+}
+function cardDoc(doc){
+  const ls=lineasDe(doc), d=draft[doc.id]||{}, aj=d.ajuste||{};
+  const tot=totalesDe(ls,aj), en=!!state.libro[doc.id], falta=ls.some(l=>l.sinCosto);
+  const tags=(doc.tipoDoc==='NC'?'<span class="tag nc">NOTA DE CRÉDITO</span>':'')+
+    (en?'<span class="tag ok">EN EL LIBRO</span>':'')+(falta&&!en?'<span class="tag warn">FALTA COSTO</span>':'');
+  const filas=ls.map((l,i)=>`<tr>
+    <td>${esc(l.codigo)}<div class="small">${esc(l.nombre)}</div></td>
+    <td class="num">${l.cantidad}</td>
+    <td class="num">${money(l.neto)}</td>
+    <td class="num"><input class="cost" type="number" step="1" data-act="costo" data-doc="${doc.id}" data-i="${i}" value="${l.costo}" ${en?'disabled':''}></td>
+    <td><select data-act="tipo" data-code="${esc(l.codigo)}" ${en?'disabled':''}>
+      <option ${l.tipo==='ESTANDAR'?'selected':''}>ESTANDAR</option><option ${l.tipo==='NAC'?'selected':''}>NAC</option></select></td>
+    <td class="num">${money(l.calc.utilidad)}</td>
+    <td class="num">${money(l.calc.reinv)}</td>
+    <td class="num">${money(l.calc.caja)}</td>
+    <td class="num">${money(l.calc.ganancia)}</td>
+  </tr>`).join('');
+  const ajIn=k=>`<label>${k}<input type="number" step="1" data-act="aj" data-doc="${doc.id}" data-k="${k.toLowerCase()}" value="${aj[k.toLowerCase()]||''}" placeholder="0" ${en?'disabled':''}></label>`;
+  return `<details class="doc" data-id="${doc.id}" ${abiertos.has(doc.id)?'open':''}>
+    <summary>
+      <div><span class="cli">${esc(doc.cliente)}</span>${tags}<div class="sub">${rotulo[doc.tipoDoc]||''} N° ${doc.numero} · ${doc.fecha}</div></div>
+      <div class="num"><b>${money(doc.total)}</b><div class="sub">Ganancia ${money(tot.ganancia)}</div></div>
+    </summary>
+    <div class="body">
+      <div class="scroll"><table>
+        <tr><th>Producto</th><th class="num">Cant.</th><th class="num">Neto</th><th class="num">Costo neto</th><th>Tipo</th><th class="num">Utilidad</th><th class="num">Reinversión</th><th class="num">Caja chica</th><th class="num">Ganancia</th></tr>
+        ${filas}</table></div>
+      <div class="tot">
+        <div><small>Neto</small>${money(doc.neto)}</div><div><small>IVA</small>${money(doc.iva)}</div><div><small>Total</small>${money(doc.total)}</div>
+        <div><small>Javi</small>${money(tot.javi)}</div><div><small>Eli</small>${money(tot.eli)}</div><div><small>Elsita</small>${money(tot.elsita)}</div>
+      </div>
+      <div class="row">
+        ${ajIn('Javi')}${ajIn('Eli')}${ajIn('Elsita')}
+        <label style="flex:1;min-width:160px">Nota del ajuste<input data-act="nota" data-doc="${doc.id}" value="${esc(d.nota||'')}" ${en?'disabled':''}></label>
+        ${en?`<button class="b red" data-act="quitar" data-doc="${doc.id}">Quitar del libro</button>`
+            :`<button class="b" data-act="agregar" data-doc="${doc.id}">Agregar al libro</button>`}
+      </div>
+      <div class="small" style="margin-top:6px">Ajuste: monto en pesos que se suma (o resta, con signo −) a lo que recibe cada socio en esta factura.</div>
+    </div>
+  </details>`;
+}
+
+function agregar(id,silencioso){
+  const doc=docs.find(d=>d.id===id); if(!doc) return false;
+  const ls=lineasDe(doc), d=draft[id]||{};
+  if(ls.some(l=>l.sinCosto)&&!silencioso&&!confirm('Hay productos sin costo en Bsale. ¿Agregar igual con costo 0?')) return false;
+  const aj={javi:Number((d.ajuste||{}).javi)||0,eli:Number((d.ajuste||{}).eli)||0,elsita:Number((d.ajuste||{}).elsita)||0};
+  state.libro[id]={id,numero:doc.numero,fecha:doc.fecha,tipoDoc:doc.tipoDoc,cliente:doc.cliente,rut:doc.rut,
+    neto:doc.neto,iva:doc.iva,total:doc.total,
+    lineas:ls.map(l=>({codigo:l.codigo,nombre:l.nombre,cantidad:l.cantidad,neto:l.neto,costo:l.costo,tipo:l.tipo,calc:l.calc})),
+    ajuste:aj,nota:d.nota||'',tot:totalesDe(ls,aj),guardado:Date.now()};
+  return true;
+}
+
+$('#listaDocs').addEventListener('change',e=>{
+  const t=e.target, a=t.dataset.act; if(!a) return;
+  const id=t.dataset.doc;
+  if(a==='tipo'){state.tipoPorCodigo[t.dataset.code]=t.value;persist()}
+  else if(a==='costo'){draft[id]=draft[id]||{};draft[id].costos=draft[id].costos||{};draft[id].costos[t.dataset.i]=t.value}
+  else if(a==='aj'){draft[id]=draft[id]||{};draft[id].ajuste=draft[id].ajuste||{};draft[id].ajuste[t.dataset.k]=Number(t.value)||0}
+  else if(a==='nota'){draft[id]=draft[id]||{};draft[id].nota=t.value}
+  renderCuadrar();
+});
+$('#listaDocs').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]'); if(!b) return;
+  const id=b.dataset.doc;
+  if(b.dataset.act==='agregar'){if(agregar(id)){persist();renderCuadrar();renderLibro()}}
+  if(b.dataset.act==='quitar'){if(confirm('¿Quitar esta factura del libro?')){delete state.libro[id];persist();renderCuadrar();renderLibro()}}
+});
+$('#listaDocs').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.id){d.open?abiertos.add(d.dataset.id):abiertos.delete(d.dataset.id)}},true);
+$('#resumenCuadrar').addEventListener('click',e=>{
+  if(e.target.id!=='btnTodas') return;
+  const pend=docs.filter(d=>!state.libro[d.id]);
+  const sin=pend.filter(d=>lineasDe(d).some(l=>l.sinCosto)).length;
+  if(sin&&!confirm(sin+' factura(s) tienen productos sin costo en Bsale. ¿Agregar todas igual?')) return;
+  pend.forEach(d=>agregar(d.id,true));persist();renderCuadrar();renderLibro();
+});
+
+$('#btnCargar').addEventListener('click',async()=>{
+  const tipos=['FACTURA','NC','BOLETA'].filter(t=>$('#t-'+t).checked);
+  const aviso=$('#aviso'),btn=$('#btnCargar');
+  if(!tipos.length){aviso.innerHTML='<div class="msg err">Marca al menos un tipo de documento.</div>';return}
+  aviso.innerHTML='<div class="msg info">Consultando Bsale… (la primera vez puede tardar unos segundos)</div>';
+  btn.disabled=true;
+  try{
+    const r=await api('ventas',{desde:$('#desde').value,hasta:$('#hasta').value,tipos:tipos.join(',')});
+    if(!r.ok) throw new Error(r.error);
+    docs=r.data.docs;meta={omitidas:r.data.omitidas};
+    aviso.innerHTML=docs.length?'':'<div class="msg info">No hay documentos en ese rango.</div>';
+    renderCuadrar();
+  }catch(e){aviso.innerHTML='<div class="msg err">No se pudo cargar: '+esc(e.message)+'</div>'}
+  btn.disabled=false;
+});
+
+/* ===== Pestaña: Libro ===== */
+function entradasMes(){
+  const m=$('#mes').value;
+  return Object.values(state.libro).filter(e=>e.fecha.slice(0,7)===m)
+    .sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.numero-b.numero);
+}
+function renderLibro(){
+  const es=entradasMes();
+  const t={reinv:0,caja:0,ganancia:0,javi:0,eli:0,elsita:0,neto:0};
+  es.forEach(e=>{t.neto+=e.neto;t.reinv+=e.tot.reinv;t.caja+=e.tot.caja;t.ganancia+=e.tot.ganancia;t.javi+=e.tot.javi;t.eli+=e.tot.eli;t.elsita+=e.tot.elsita});
+  const S=(n,v)=>`<div class="stat"><small>${n}</small><b>${money(v)}</b></div>`;
+  $('#statsLibro').innerHTML=S('Ventas netas',t.neto)+S('Reinversión',t.reinv)+S('Caja chica',t.caja)+S('Ganancia',t.ganancia)+S('Javi',t.javi)+S('Eli',t.eli)+S('Elsita',t.elsita);
+  $('#listaLibro').innerHTML=es.length?es.map(e=>`<details class="doc"><summary>
+    <div><span class="cli">${esc(e.cliente)}</span>${e.tipoDoc==='NC'?'<span class="tag nc">NOTA DE CRÉDITO</span>':''}<div class="sub">${rotulo[e.tipoDoc]||''} N° ${e.numero} · ${e.fecha}</div></div>
+    <div class="num"><b>${money(e.total)}</b><div class="sub">Ganancia ${money(e.tot.ganancia)}</div></div></summary>
+    <div class="body"><div class="scroll"><table>
+    <tr><th>Producto</th><th class="num">Cant.</th><th class="num">Neto</th><th class="num">Costo</th><th>Tipo</th><th class="num">Utilidad</th><th class="num">Reinv.</th><th class="num">Caja</th><th class="num">Ganancia</th></tr>
+    ${e.lineas.map(l=>`<tr><td>${esc(l.codigo)}<div class="small">${esc(l.nombre)}</div></td><td class="num">${l.cantidad}</td><td class="num">${money(l.neto)}</td><td class="num">${money(l.costo)}</td><td>${l.tipo}</td><td class="num">${money(l.calc.utilidad)}</td><td class="num">${money(l.calc.reinv)}</td><td class="num">${money(l.calc.caja)}</td><td class="num">${money(l.calc.ganancia)}</td></tr>`).join('')}
+    </table></div>
+    <div class="tot"><div><small>Javi</small>${money(e.tot.javi)}</div><div><small>Eli</small>${money(e.tot.eli)}</div><div><small>Elsita</small>${money(e.tot.elsita)}</div></div>
+    ${(e.ajuste.javi||e.ajuste.eli||e.ajuste.elsita)?`<div class="small">Incluye ajuste: Javi ${money(e.ajuste.javi)}, Eli ${money(e.ajuste.eli)}, Elsita ${money(e.ajuste.elsita)}${e.nota?' · '+esc(e.nota):''}</div>`:''}
+    <div style="margin-top:8px"><button class="b red" data-quitar="${e.id}">Quitar del libro</button></div></div></details>`).join('')
+    :'<div class="msg info">No hay facturas en el libro para este mes.</div>';
+}
+$('#listaLibro').addEventListener('click',e=>{
+  const b=e.target.closest('[data-quitar]'); if(!b) return;
+  if(confirm('¿Quitar del libro? Volverá a aparecer en “Por cuadrar” si cargas esa fecha.')){delete state.libro[b.dataset.quitar];persist();renderLibro();renderCuadrar()}
+});
+$('#mes').addEventListener('change',renderLibro);
+
+$('#btnExcel').addEventListener('click',()=>{
+  const es=entradasMes(); if(!es.length){alert('No hay datos en este mes.');return}
+  const head=['Fecha','Documento','N°','Cliente','RUT','Código','Producto','Cant.','Tipo','Monto neto','IVA','Total','Costo neto','Utilidad','Reinversión','Caja chica','Ganancia','Ganancia Javi','Ganancia Eli','Ganancia Elsita'];
+  const rows=[head];
+  es.forEach(e=>{
+    e.lineas.forEach(l=>{
+      const iva=e.neto?r2(l.neto*e.iva/e.neto):0;
+      rows.push([e.fecha,rotulo[e.tipoDoc]||'',e.numero,e.cliente,e.rut,l.codigo,l.nombre,l.cantidad,l.tipo,l.neto,iva,r2(l.neto+iva),l.costo,l.calc.utilidad,l.calc.reinv,l.calc.caja,l.calc.ganancia,l.calc.javi,l.calc.eli,l.calc.elsita]);
+    });
+    const a=e.ajuste||{};
+    if(a.javi||a.eli||a.elsita) rows.push([e.fecha,'AJUSTE',e.numero,e.cliente,'','',e.nota||'',null,'',null,null,null,null,null,null,null,null,a.javi||0,a.eli||0,a.elsita||0]);
+  });
+  const n=rows.length;
+  const tot=['TOTAL','','','','','','','','',...Array.from({length:11},(_,i)=>{const c=String.fromCharCode(74+i);return {t:'n',f:`SUM(${c}2:${c}${n})`}})];
+  rows.push(tot);
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[10,14,8,28,12,12,30,6,10,...Array(11).fill(13)].map(w=>({wch:w}));
+  for(let r=1;r<=n;r++)for(let c=9;c<20;c++){const ref=XLSX.utils.encode_cell({r,c});if(ws[ref])ws[ref].z='#,##0'}
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Libro de ventas');
+  XLSX.writeFile(wb,'Libro de ventas '+$('#mes').value+'.xlsx');
+});
+
+/* ===== Pestaña: Ajustes ===== */
+function renderCfg(){
+  $('#cUrl').value=conn.url;$('#cPin').value=conn.pin;
+  $('#cfgForm').innerHTML=['ESTANDAR','NAC'].map(t=>{const c=state.cfg[t];return `<div class="card" style="margin:0">
+    <b>${t==='NAC'?'NAC (compra nacional)':'ESTANDAR (importación)'}</b>
+    <div class="row" style="margin-top:8px">
+      <label class="chk" style="width:100%"><input type="checkbox" data-c="${t}.incluirCosto" ${c.incluirCosto?'checked':''}>La reinversión incluye el costo</label>
+      <label>Reinversión (% de utilidad)<input type="number" step="0.1" data-c="${t}.reinvPct" value="${c.reinvPct}"></label>
+      <label>Caja chica (% de utilidad)<input type="number" step="0.1" data-c="${t}.cajaPct" value="${c.cajaPct}"></label>
+      <label>Javi (% de ganancia)<input type="number" step="0.1" data-c="${t}.reparto.javi" value="${c.reparto.javi}"></label>
+      <label>Eli (% de ganancia)<input type="number" step="0.1" data-c="${t}.reparto.eli" value="${c.reparto.eli}"></label>
+      <label>Elsita (% de ganancia)<input type="number" step="0.1" data-c="${t}.reparto.elsita" value="${c.reparto.elsita}"></label>
+    </div></div>`}).join('');
+  const tp=Object.entries(state.tipoPorCodigo).filter(([,v])=>v==='NAC').map(([k])=>k);
+  $('#listaTipos').textContent=tp.length?'Productos marcados como NAC: '+tp.join(', '):'Todos los productos están como ESTANDAR por ahora.';
+}
+$('#btnCfg').addEventListener('click',()=>{
+  const nueva=clone(state.cfg);
+  $$('#cfgForm [data-c]').forEach(el=>{
+    const p=el.dataset.c.split('.');let o=nueva;
+    for(let i=0;i<p.length-1;i++)o=o[p[i]];
+    o[p[p.length-1]]=el.type==='checkbox'?el.checked:Number(el.value);
+  });
+  const msgs=[];
+  ['ESTANDAR','NAC'].forEach(t=>{const r=nueva[t].reparto;const s=r.javi+r.eli+r.elsita;if(Math.abs(s-100)>0.01)msgs.push(t+': el reparto suma '+s+'% (debería sumar 100%)')});
+  state.cfg=nueva;persist();
+  $('#cfgMsg').textContent=msgs.length?'Guardado, pero revisa → '+msgs.join(' · '):'Guardado ✓';
+});
+$('#btnProbar').addEventListener('click',async()=>{
+  conn={url:$('#cUrl').value.trim(),pin:$('#cPin').value};
+  localStorage.setItem(KEYCONN,JSON.stringify(conn));
+  const m=$('#probarMsg');m.textContent='Probando…';
+  try{const r=await api('ping');m.textContent=r.ok?'Conexión correcta ✓':'Error: '+r.error;if(r.ok)bajar().then(()=>{renderLibro();renderCfg()})}
+  catch(e){m.textContent='No se pudo conectar: '+e.message}
+});
+
+/* ===== Navegación e inicio ===== */
+$('#tabs').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-t]'); if(!b) return;
+  $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  $$('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.t));
+  if(b.dataset.t==='libro')renderLibro();if(b.dataset.t==='ajustes')renderCfg();
+});
+const hoy=new Date().toLocaleDateString('en-CA');
+$('#desde').value=hoy;$('#hasta').value=hoy;$('#mes').value=hoy.slice(0,7);
+renderCfg();renderLibro();
+if(!conn.url){$$('#tabs button')[2].click();$('#probarMsg').textContent='Pega aquí la URL de Apps Script y el PIN para empezar.'}
+else bajar().then(()=>{renderLibro();renderCfg()});
+</script>
+</body>
+</html>
