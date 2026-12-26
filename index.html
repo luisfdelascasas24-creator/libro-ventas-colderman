@@ -95,8 +95,8 @@ h3{margin:14px 0 6px;font-size:15px}
   <div class="card">
     <h3 style="margin-top:0">Conexión</h3>
     <div class="row">
-      <label style="flex:2;min-width:240px">URL de la aplicación web (Apps Script)<input id="cUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
-      <label>PIN<input id="cPin" type="password" autocomplete="off"></label>
+      <label style="flex:2;min-width:240px">URL de la aplicación web (Apps Script)<input id="cUrl" name="apps-script-url" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <label>PIN<input id="cPin" name="libro-pin" type="password" autocomplete="new-password"></label>
       <button class="b sec" id="btnProbar">Guardar y probar</button>
     </div>
     <div id="probarMsg" class="small" style="margin-top:6px"></div>
@@ -205,7 +205,8 @@ function lineasDe(doc){
     const tipo=state.tipoPorCodigo[l.codigo]||'ESTANDAR';
     const ov=d.costos&&d.costos[i];
     const costo=(ov!==undefined&&ov!=='')?Number(ov):r2((l.costoUnit||0)*l.cantidad);
-    return Object.assign({},l,{tipo,costo,sinCosto:!(l.costoUnit>0)&&(ov===undefined||ov===''),calc:calcLinea(l.neto,costo,tipo,state.cfg)});
+    const manual=(ov!==undefined&&ov!=='');
+    return Object.assign({},l,{tipo,costo,fuente:manual?'ingresado a mano':l.fuente,sinCosto:!(l.costoUnit>0)&&!manual,calc:calcLinea(l.neto,costo,tipo,state.cfg)});
   });
 }
 function totalesDe(ls,aj){
@@ -237,7 +238,7 @@ function cardDoc(doc){
     <td>${esc(l.codigo)}<div class="small">${esc(l.nombre)}</div></td>
     <td class="num">${l.cantidad}</td>
     <td class="num">${money(l.neto)}</td>
-    <td class="num"><input class="cost" type="number" step="1" data-act="costo" data-doc="${doc.id}" data-i="${i}" value="${l.costo}" ${en?'disabled':''}></td>
+    <td class="num"><input class="cost" type="number" step="1" data-act="costo" data-doc="${doc.id}" data-i="${i}" value="${l.costo}" ${en?'disabled':''}><div class="small">${esc(l.fuente||'')}</div></td>
     <td><select data-act="tipo" data-code="${esc(l.codigo)}" ${en?'disabled':''}>
       <option ${l.tipo==='ESTANDAR'?'selected':''}>ESTANDAR</option><option ${l.tipo==='NAC'?'selected':''}>NAC</option></select></td>
     <td class="num">${money(l.calc.utilidad)}</td>
