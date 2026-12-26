@@ -87,9 +87,19 @@ h3{margin:14px 0 6px;font-size:15px}
 </section>
 
 <section id="p-libro" class="panel">
-  <div class="card row">
-    <label>Mes<input type="month" id="mes"></label>
-    <button class="b" id="btnExcel">Descargar Excel del mes</button>
+  <div class="card">
+    <div class="row">
+      <label>Mes<input type="month" id="mes"></label>
+      <label>Desde (día)<input type="date" id="lDesde"></label>
+      <label>Hasta (día)<input type="date" id="lHasta"></label>
+      <button class="b" id="btnExcel">Descargar Excel</button>
+    </div>
+    <div class="small" style="margin-top:6px">Elige un mes, o ajusta “Desde” y “Hasta” para un solo día o varios días. Lo que ves abajo es lo que se descarga.</div>
+    <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+      <button class="b red" id="btnVaciar">Vaciar el libro (empezar de cero)</button>
+      <button class="b sec" id="btnRestaurar" hidden>Restaurar el libro vaciado</button>
+      <span class="small" id="vaciarMsg"></span>
+    </div>
   </div>
   <div class="stats" id="statsLibro"></div>
   <div id="listaLibro"></div>
@@ -184,6 +194,7 @@ function normalizar(s){
   s.cfg=cfg;
   s.tipoPorCodigo=s.tipoPorCodigo||{};
   s.libro=s.libro||{};
+  s.respaldo=s.respaldo||null;
   s.updatedAt=s.updatedAt||0;
   return s;
 }
@@ -394,8 +405,8 @@ $('#btnCargar').addEventListener('click',async()=>{
 
 /* ===== Pestaña: Libro ===== */
 function entradasMes(){
-  const m=$('#mes').value;
-  return Object.values(state.libro).filter(e=>e.fecha.slice(0,7)===m)
+  const d=$('#lDesde').value||'0000-00-00', h=$('#lHasta').value||'9999-99-99';
+  return Object.values(state.libro).filter(e=>e.fecha>=d&&e.fecha<=h)
     .sort((a,b)=>a.fecha<b.fecha?-1:a.fecha>b.fecha?1:a.numero-b.numero);
 }
 function renderLibro(){
@@ -411,7 +422,7 @@ function renderLibro(){
   $('#statsLibro').innerHTML=S('Ventas netas',t.neto)+S('Reinversión',t.reinv)+S('Caja chica',t.caja)+S('Ganancia',t.ganancia)+
     (hayCarlos?S('Carlos',t.carlos):'')+S('Javi',t.javi)+S('Eli',t.eli)+S('Elsita',t.elsita)+
     (t.ajustes?S('Ajustes manuales (incluidos)',t.ajustes):'');
-  $('#listaLibro').innerHTML=es.length?es.map(cardLibro).join(''):'<div class="msg info">No hay facturas en el libro para este mes.</div>';
+  $('#listaLibro').innerHTML=es.length?es.map(cardLibro).join(''):'<div class="msg info">No hay facturas en el libro para ese rango de fechas.</div>';
 }
 function cardLibro(e){
   const a=e.ajuste||{}, conEq=e.lineas.some(l=>l.tipo==='EQUIPO');
@@ -448,7 +459,30 @@ $('#listaLibro').addEventListener('click',e=>{
   if(confirm('¿Quitar del libro? Volverá a aparecer en “Por cuadrar” si cargas esa fecha.')){delete state.libro[b.dataset.quitar];persist();renderLibro();renderCuadrar()}
 });
 $('#listaLibro').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.lid){d.open?abiertosLibro.add(d.dataset.lid):abiertosLibro.delete(d.dataset.lid)}},true);
-$('#mes').addEventListener('change',renderLibro);
+function etiquetaRango(){
+  const d=$('#lDesde').value,h=$('#lHasta').value,m=$('#mes').value;
+  if(d&&h&&d.slice(0,7)===m&&d===m+'-01'&&h===finMes(m)) return m;
+  return (d||'inicio')+(h&&h!==d?' a '+h:'');
+}
+function finMes(m){const [y,mo]=m.split('-').map(Number);return m+'-'+String(new Date(y,mo,0).getDate()).padStart(2,'0')}
+$('#mes').addEventListener('change',()=>{const m=$('#mes').value;if(!m)return;$('#lDesde').value=m+'-01';$('#lHasta').value=finMes(m);renderLibro()});
+$('#lDesde').addEventListener('change',renderLibro);
+$('#lHasta').addEventListener('change',renderLibro);
+function actualizarRestaurar(){const r=state.respaldo;const b=$('#btnRestaurar');b.hidden=!(r&&Object.keys(r.libro||{}).length);if(!b.hidden)b.textContent='Restaurar el libro vaciado ('+Object.keys(r.libro).length+' facturas)'}
+$('#btnVaciar').addEventListener('click',()=>{
+  const n=Object.keys(state.libro).length;
+  if(!n){$('#vaciarMsg').textContent='El libro ya está vacío.';return}
+  if(!confirm('Se van a quitar TODAS las facturas del libro ('+n+', de todos los meses). Las reglas y los ajustes de configuración no se tocan.\n\n¿Ya descargaste el Excel que necesitas?')) return;
+  if(!confirm('Última confirmación: ¿vaciar el libro ahora?')) return;
+  state.respaldo={fecha:Date.now(),libro:state.libro};
+  state.libro={};persist();renderLibro();renderCuadrar();actualizarRestaurar();
+  $('#vaciarMsg').textContent='Libro vaciado. Si fue un error, usa “Restaurar”.';
+});
+$('#btnRestaurar').addEventListener('click',()=>{
+  if(!state.respaldo||!confirm('¿Volver a poner las facturas del libro vaciado?')) return;
+  state.libro=Object.assign({},state.respaldo.libro,state.libro);state.respaldo=null;
+  persist();renderLibro();renderCuadrar();actualizarRestaurar();$('#vaciarMsg').textContent='Libro restaurado.';
+});
 
 /* ===== Excel con formato (como el libro de Javier) ===== */
 // <excel>
@@ -574,10 +608,10 @@ $('#btnExcel').addEventListener('click',async()=>{
   const es=entradasMes(); if(!es.length){alert('No hay datos en este mes.');return}
   if(typeof ExcelJS==='undefined'){alert('No se pudo cargar el generador de Excel. Revisa tu conexión a internet y recarga la página.');return}
   try{
-    const wb=construirExcel(ExcelJS,es,state.cfg,$('#mes').value);
+    const wb=construirExcel(ExcelJS,es,state.cfg,etiquetaRango());
     const buf=await wb.xlsx.writeBuffer();
     const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Libro de ventas '+$('#mes').value+'.xlsx';
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Libro de ventas '+etiquetaRango().replace(/ /g,'_')+'.xlsx';
     document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
   }catch(err){alert('Error al generar el Excel: '+err.message)}
 });
@@ -636,10 +670,10 @@ $('#tabs').addEventListener('click',e=>{
   if(b.dataset.t==='libro')renderLibro();if(b.dataset.t==='ajustes')renderCfg();
 });
 const hoy=new Date().toLocaleDateString('en-CA');
-$('#desde').value=hoy;$('#hasta').value=hoy;$('#mes').value=hoy.slice(0,7);
-renderCfg();renderLibro();
+$('#desde').value=hoy;$('#hasta').value=hoy;$('#mes').value=hoy.slice(0,7);$('#lDesde').value=hoy.slice(0,7)+'-01';$('#lHasta').value=finMes(hoy.slice(0,7));
+renderCfg();renderLibro();actualizarRestaurar();
 if(!conn.url){$$('#tabs button')[2].click();$('#probarMsg').textContent='Pega aquí la URL de Apps Script y el PIN para empezar.'}
-else bajar().then(()=>{renderLibro();renderCfg();renderCuadrar()});
+else bajar().then(()=>{renderLibro();renderCfg();renderCuadrar();actualizarRestaurar()});
 </script>
 </body>
 </html>
