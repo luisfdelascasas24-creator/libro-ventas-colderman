@@ -195,6 +195,7 @@ function normalizar(s){
   s.tipoPorCodigo=s.tipoPorCodigo||{};
   s.libro=s.libro||{};
   s.respaldo=s.respaldo||null;
+  s.costoConocido=s.costoConocido||{};
   s.updatedAt=s.updatedAt||0;
   return s;
 }
@@ -249,8 +250,11 @@ function lineasDe(doc){
     const tipo=tipoDe(l.codigo);
     const ov=d.costos&&d.costos[i];
     const manual=(ov!==undefined&&ov!=='');
-    const costo=manual?Number(ov):r2((l.costoUnit||0)*l.cantidad);
-    return Object.assign({},l,{tipo,costo,fuente:manual?'ingresado a mano':l.fuente,sinCosto:!(l.costoUnit>0)&&!manual,calc:calcLinea(l.neto,costo,tipo,state.cfg)});
+    let unit=l.costoUnit||0, fte=l.fuente;
+    const kc=state.costoConocido[l.codigo];
+    if(!(unit>0)&&kc&&kc.u>0){unit=kc.u;fte='último costo conocido ('+kc.f+')'}
+    const costo=manual?Number(ov):r2(unit*l.cantidad);
+    return Object.assign({},l,{tipo,costo,fuente:manual?'ingresado a mano':fte,sinCosto:!(unit>0)&&!manual,calc:calcLinea(l.neto,costo,tipo,state.cfg)});
   });
 }
 function totalesDe(ls,aj){
@@ -262,6 +266,22 @@ function totalesDe(ls,aj){
 }
 const hayAjuste=a=>!!a&&SOCIOS.some(k=>Number(a[k]));
 const rotulo={FACTURA:'Factura',NC:'Nota de crédito',BOLETA:'Boleta',NV:'Nota de venta',OTRO:'Documento'};
+
+/* ===== Memoria de costos: si Bsale ya no entrega costo (producto sin stock), se usa el último conocido ===== */
+function recordarCosto(codigo,unit,fecha){
+  if(!codigo||!(unit>0)) return false;
+  const k=state.costoConocido[codigo];
+  if(k&&k.f>fecha) return false;
+  if(k&&k.f===fecha&&k.u===r2(unit)) return false;
+  state.costoConocido[codigo]={u:r2(unit),f:fecha};return true;
+}
+function aprenderCostos(){
+  let cambio=false;
+  docs.forEach(d=>d.lineas.forEach(l=>{
+    if(l.costoUnit>0&&l.cantidad>0&&recordarCosto(l.codigo,l.costoUnit,d.fecha)) cambio=true;
+  }));
+  if(cambio) persist();
+}
 
 /* ===== Pestaña: Por cuadrar ===== */
 function renderCuadrar(){
@@ -353,6 +373,7 @@ function agregar(id,silencioso){
   const ls=lineasDe(doc), d=draft[id]||{}, a=d.ajuste||{};
   if(ls.some(l=>l.sinCosto)&&!silencioso&&!confirm('Hay productos sin costo en Bsale. ¿Agregar igual con costo 0?')) return false;
   const aj={};SOCIOS.forEach(k=>{aj[k]=Number(a[k])||0});
+  ls.forEach(l=>{if(l.cantidad>0&&l.costo>0)recordarCosto(l.codigo,l.costo/l.cantidad,doc.fecha)});
   state.libro[id]={id,numero:doc.numero,fecha:doc.fecha,tipoDoc:doc.tipoDoc,cliente:doc.cliente,rut:doc.rut,
     neto:doc.neto,iva:doc.iva,total:doc.total,
     lineas:ls.map(l=>({codigo:l.codigo,nombre:l.nombre,cantidad:l.cantidad,neto:l.neto,costo:l.costo,tipo:l.tipo,calc:l.calc})),
@@ -397,6 +418,7 @@ $('#btnCargar').addEventListener('click',async()=>{
     const r=await api('ventas',{desde:$('#desde').value,hasta:$('#hasta').value,tipos:tipos.join(',')});
     if(!r.ok) throw new Error(r.error);
     docs=r.data.docs;meta={omitidas:r.data.omitidas};
+    aprenderCostos();
     aviso.innerHTML=docs.length?'':'<div class="msg info">No hay documentos en ese rango.</div>';
     renderCuadrar();
   }catch(e){aviso.innerHTML='<div class="msg err">No se pudo cargar: '+esc(e.message)+'</div>'}
